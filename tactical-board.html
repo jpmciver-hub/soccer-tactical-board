@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Soccer Tactical Board</title>
+<style>
+:root{--bg:#1c1e24;--panel:#22252c;--border:#32353e;--btn:#373a46;--btn-hover:#4b4e5c;--btn-active:#5a699b;--text:#e1e4eb;--dim:#828590;--accent:#5a87ff;--highlight:#ffd728;--green:#32c864;--orange:#ffaa28;--red:#dc4646}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);overflow:hidden;height:100vh;height:100dvh;display:flex;flex-direction:column;touch-action:none;-webkit-user-select:none;user-select:none}
+.toolbar{display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap;min-height:44px}
+.toolbar h1{font-size:15px;font-weight:700;white-space:nowrap;margin-right:4px}
+.sep{width:1px;height:24px;background:var(--border);margin:0 2px}
+.btn{background:var(--btn);color:var(--text);border:none;padding:6px 12px;border-radius:6px;font-size:13px;cursor:pointer;white-space:nowrap;min-height:32px;touch-action:manipulation;font-family:inherit}
+.btn:hover{background:var(--btn-hover)}.btn.active{background:var(--btn-active)}
+.btn-sm{padding:3px 8px;font-size:12px;min-height:26px;border-radius:4px}
+.btn-block{width:100%;margin-top:6px}
+.btn-green{background:var(--green);color:#fff}.btn-green:hover{background:#28b858}
+.btn-orange{background:var(--orange);color:#fff}
+.btn-red{background:var(--red);color:#fff}.btn-red:hover{background:#c83c3c}
+.btn-run{background:var(--green);color:#fff;padding:4px 12px;font-size:12px;border-radius:4px;position:absolute;right:8px;top:8px}
+#play-controls{display:none;align-items:center;gap:4px}
+#play-controls .btn{padding:4px 10px;min-height:28px}
+.main{display:flex;flex:1;overflow:hidden}
+.canvas-wrap{flex:1;position:relative;min-width:0}
+#field{display:block;width:100%;height:100%;touch-action:none}
+.sidebar{width:280px;background:var(--panel);border-left:1px solid var(--border);overflow-y:auto;flex-shrink:0;padding:10px}
+.team-header{display:flex;align-items:center;justify-content:space-between;padding:4px 0;margin-top:8px}
+.color-swatch{width:28px;height:22px;border:1px solid var(--text);border-radius:4px;padding:0;cursor:pointer;background:none}
+.fm-bar{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0}
+.player-list{margin:4px 0}
+.player-row{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:4px;cursor:pointer;font-size:12px;color:var(--dim)}
+.player-row:hover{background:rgba(255,255,255,0.05)}.player-row.selected{background:rgba(90,135,255,0.2);color:var(--text)}
+.role-dot{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;font-size:9px;font-weight:bold;color:#fff;flex-shrink:0}
+.player-info{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.add-row{display:flex;gap:4px;margin-top:6px;align-items:center}
+.add-row input{width:48px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 6px;font-size:12px;text-align:center;font-family:inherit}
+#play-panel{display:none}
+.play-card{position:relative;background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:6px;cursor:pointer}
+.play-card:hover{background:rgba(255,255,255,0.06)}.play-card.selected{border-color:var(--accent);background:rgba(90,135,255,0.1)}.play-card.disabled{opacity:0.4;cursor:default}
+.play-name{font-weight:600;font-size:13px;margin-bottom:2px}.play-desc{font-size:11px;color:var(--dim);margin-bottom:2px}.play-meta{font-size:10px;color:var(--dim)}
+.play-actions{display:flex;gap:6px;margin-top:10px}
+#record-bar{display:none;align-items:center;gap:8px;padding:6px 12px;background:rgba(220,70,70,0.15);border-top:1px solid var(--red);flex-shrink:0}
+#record-bar .btn{padding:4px 10px;font-size:12px;min-height:26px}
+#rec-info{font-size:12px;color:var(--red);font-weight:600}
+.status-bar{padding:4px 12px;background:var(--bg);border-top:1px solid var(--border);font-size:11px;color:var(--dim);flex-shrink:0;min-height:24px}
+#context-menu{display:none;position:fixed;background:#2d3040;border:1px solid var(--border);border-radius:8px;padding:4px 0;z-index:100;min-width:160px;box-shadow:0 8px 24px rgba(0,0,0,0.5)}
+.ctx-item{padding:8px 16px;font-size:13px;cursor:pointer;border-radius:4px;margin:0 4px}
+.ctx-item:hover{background:var(--btn-hover)}
+@media(max-width:768px){.toolbar h1{font-size:13px}.toolbar{padding:4px 6px;gap:4px}.btn{padding:5px 8px;font-size:12px;min-height:36px}.main{flex-direction:column}.sidebar{width:100%;max-height:40vh;border-left:none;border-top:1px solid var(--border)}.canvas-wrap{flex:1;min-height:50vh}}
+@media(max-width:480px){.toolbar h1{display:none}.sep:first-of-type{display:none}}
+</style>
+</head>
+<body>
+<div class="toolbar">
+<h1>Tactical Board</h1><div class="sep"></div>
+<div id="format-btns"></div><div class="sep"></div>
+<div id="play-controls">
+<button class="btn btn-sm" id="play-pause-btn" onclick="app.playRunning=!app.playRunning;app._updatePlayControls()">&#9654;</button>
+<button class="btn btn-sm" onclick="app._stepPlayOnce()">Step</button>
+<button class="btn btn-sm btn-red" onclick="app._stopPlay()">Stop</button>
+<button class="btn btn-sm" onclick="app.playSpeed=1">1x</button>
+<button class="btn btn-sm" onclick="app.playSpeed=2">2x</button>
+<button class="btn btn-sm" onclick="app.playSpeed=4">4x</button>
+</div>
+<div style="flex:1"></div>
+<button class="btn" id="display-mode-btn" onclick="app._cycleDisplay()">Pos</button>
+<button class="btn" onclick="app._togglePlayPanel()">Plays</button>
+<button class="btn btn-red" onclick="app._clearBoard()">Clear</button>
+<button class="btn" onclick="app._reset()">Reset</button>
+<button class="btn" onclick="app._saveImage()">&#128247;</button>
+<button class="btn" onclick="app._saveBoard()">Save</button>
+<button class="btn" onclick="app._loadBoard()">Load</button>
+</div>
+<div class="main">
+<div class="canvas-wrap"><canvas id="field"></canvas></div>
+<div class="sidebar">
+<div id="team-panels"><div id="team-a"></div><hr style="border-color:var(--border);margin:12px 0"><div id="team-b"></div></div>
+<div id="play-panel">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+<span style="font-weight:bold;font-size:16px">Plays</span>
+<button class="btn btn-sm" onclick="app._togglePlayPanel()">&#10005;</button>
+</div>
+<div id="play-list"></div>
+<div class="play-actions">
+<button class="btn btn-sm btn-red" onclick="app._startRecording()">&#9210; Record</button>
+<button class="btn btn-sm" onclick="app._loadCustomPlay()">Load Play</button>
+</div>
+</div>
+</div>
+</div>
+<div id="record-bar">
+<span id="rec-info"></span><div style="flex:1"></div>
+<button class="btn btn-sm" onclick="app.recCarrier='picking';app._updateStatus('Tap a player to set as ball carrier')">Set Carrier</button>
+<button class="btn btn-sm btn-green" onclick="app._captureStep()">Capture</button>
+<button class="btn btn-sm" onclick="app._undoStep()">Undo</button>
+<button class="btn btn-sm btn-green" onclick="app._finishRecording()">Finish</button>
+<button class="btn btn-sm btn-red" onclick="app._cancelRecording()">Cancel</button>
+</div>
+<div class="status-bar"><span id="status">Tap to select | Drag to move | Long-press for options</span></div>
+<div id="context-menu"></div>
+
+<script>
+// ── Data ─────────────────────────────────────────────────
+const FIELDS={'2v2':{length:25,width:18,penaltyArea:6,goalWidth:3,buildOutLine:null},'4v4':{length:35,width:25,penaltyArea:8,goalWidth:4,buildOutLine:null},'7v7':{length:60,width:40,penaltyArea:12,goalWidth:5,buildOutLine:20},'9v9':{length:80,width:50,penaltyArea:14,goalWidth:6,buildOutLine:null},'11v11':{length:105,width:68,penaltyArea:16.5,goalWidth:7.32,buildOutLine:null}};
+const FORMATIONS={'2v2':{'0-1-0':{GK:[[.05,.5]],MID:[[.5,.5]]},'1-0-0':{GK:[[.05,.5]],DEF:[[.35,.5]]},'0-0-1':{GK:[[.05,.5]],FWD:[[.6,.5]]}},'4v4':{'1-1-1':{GK:[[.05,.5]],DEF:[[.25,.5]],MID:[[.5,.5]],FWD:[[.72,.5]]},'2-1-0':{GK:[[.05,.5]],DEF:[[.25,.3],[.25,.7]],MID:[[.5,.5]]},'1-2-0':{GK:[[.05,.5]],DEF:[[.25,.5]],MID:[[.5,.3],[.5,.7]]},'2-0-1':{GK:[[.05,.5]],DEF:[[.25,.35],[.25,.65]],FWD:[[.65,.5]]},'1-0-2':{GK:[[.05,.5]],DEF:[[.25,.5]],FWD:[[.6,.35],[.6,.65]]}},'7v7':{'2-3-1':{GK:[[.05,.5]],DEF:[[.25,.25],[.25,.75]],MID:[[.45,.15],[.45,.5],[.45,.85]],FWD:[[.7,.5]]},'3-2-1':{GK:[[.05,.5]],DEF:[[.25,.2],[.25,.5],[.25,.8]],MID:[[.5,.35],[.5,.65]],FWD:[[.72,.5]]},'2-1-2-1':{GK:[[.05,.5]],DEF:[[.2,.3],[.2,.7]],MID:[[.4,.5],[.6,.3],[.6,.7]],FWD:[[.75,.5]]},'3-1-2':{GK:[[.05,.5]],DEF:[[.22,.2],[.22,.5],[.22,.8]],MID:[[.45,.5]],FWD:[[.68,.35],[.68,.65]]}},'9v9':{'3-3-2':{GK:[[.05,.5]],DEF:[[.22,.2],[.22,.5],[.22,.8]],MID:[[.45,.2],[.45,.5],[.45,.8]],FWD:[[.7,.35],[.7,.65]]},'3-4-1':{GK:[[.05,.5]],DEF:[[.2,.2],[.2,.5],[.2,.8]],MID:[[.42,.15],[.42,.4],[.42,.6],[.42,.85]],FWD:[[.72,.5]]},'3-2-3':{GK:[[.05,.5]],DEF:[[.2,.2],[.2,.5],[.2,.8]],MID:[[.42,.35],[.42,.65]],FWD:[[.68,.2],[.68,.5],[.68,.8]]},'4-3-1':{GK:[[.05,.5]],DEF:[[.2,.15],[.2,.38],[.2,.62],[.2,.85]],MID:[[.42,.25],[.42,.5],[.42,.75]],FWD:[[.7,.5]]}},'11v11':{'4-4-2':{GK:[[.05,.5]],DEF:[[.2,.12],[.2,.37],[.2,.63],[.2,.88]],MID:[[.45,.12],[.45,.37],[.45,.63],[.45,.88]],FWD:[[.72,.38],[.72,.62]]},'4-3-3':{GK:[[.05,.5]],DEF:[[.2,.12],[.2,.37],[.2,.63],[.2,.88]],MID:[[.42,.3],[.42,.5],[.42,.7]],FWD:[[.7,.15],[.72,.5],[.7,.85]]},'3-5-2':{GK:[[.05,.5]],DEF:[[.2,.22],[.18,.5],[.2,.78]],MID:[[.38,.1],[.4,.35],[.38,.5],[.4,.65],[.38,.9]],FWD:[[.7,.38],[.7,.62]]},'4-2-3-1':{GK:[[.05,.5]],DEF:[[.2,.12],[.2,.37],[.2,.63],[.2,.88]],MID:[[.35,.38],[.35,.62],[.52,.2],[.52,.5],[.52,.8]],FWD:[[.72,.5]]},'3-4-3':{GK:[[.05,.5]],DEF:[[.2,.22],[.18,.5],[.2,.78]],MID:[[.42,.2],[.42,.42],[.42,.58],[.42,.8]],FWD:[[.7,.18],[.72,.5],[.7,.82]]},'5-3-2':{GK:[[.05,.5]],DEF:[[.2,.1],[.22,.3],[.2,.5],[.22,.7],[.2,.9]],MID:[[.42,.25],[.42,.5],[.42,.75]],FWD:[[.7,.38],[.7,.62]]},'5-4-1':{GK:[[.05,.5]],DEF:[[.2,.1],[.22,.3],[.2,.5],[.22,.7],[.2,.9]],MID:[[.42,.15],[.42,.4],[.42,.6],[.42,.85]],FWD:[[.72,.5]]}}};
+const ROLE_ABBR={GK:'GK',DEF:'D',MID:'M',FWD:'F'};
+const DEF_NAMES=['LB','CB','RB','LCB','RCB','LWB','RWB'];
+const MID_NAMES=['LM','CM','RM','AM','DM','LCM','RCM','CDM','CAM'];
+const FWD_NAMES=['ST','LS','RS','CF','LW','RW'];
+const PALETTE=['#295aff','#dc3232','#32af32','#ffc300','#ff7800','#9b32c8','#00aaaa','#ff5a8c','#bebebe','#323232'];
+
+const STANDARD_PLAYS=[
+{name:'Build Out from Back',description:'GK distributes short to defenders who build through midfield.',category:'build-up',minPlayers:{DEF:2,MID:1},tags:['4v4','7v7','9v9','11v11'],steps:[{label:'GK has ball \u2014 defenders split wide',moves:{GK:[.08,.5],D1:[.22,.18],D2:[.22,.82],M1:[.38,.3],M2:[.4,.55]},ballCarrier:'GK',duration:20},{label:'GK plays to left back',moves:{D1:[.25,.2],M1:[.32,.38]},ballCarrier:'D1',duration:22},{label:'Left back passes into midfield',moves:{M1:[.42,.4],F1:[.62,.45]},ballCarrier:'M1',duration:20},{label:'Midfielder looks forward',moves:{F1:[.58,.42],M2:[.52,.6]},ballCarrier:'F1',duration:18}]},
+{name:'Give and Go',description:'Classic wall pass: midfielder passes to forward who lays off into the run.',category:'combination',minPlayers:{MID:1,FWD:1},tags:['4v4','7v7','9v9','11v11'],steps:[{label:'Midfielder on ball \u2014 forward checks',moves:{M1:[.45,.45],F1:[.58,.48]},ballCarrier:'M1',duration:16},{label:'Pass to forward \u2014 midfielder runs beyond',moves:{F1:[.55,.45],M1:[.62,.38]},ballCarrier:'F1',duration:18},{label:'Forward lays off first-time',moves:{M1:[.72,.35]},ballCarrier:'M1',duration:18},{label:'Midfielder receives in space',moves:{M1:[.78,.4],F1:[.72,.5]},ballCarrier:'M1',duration:14}]},
+{name:'Overlap Run',description:'Fullback overlaps winger to create 2v1 on the flank.',category:'attacking',minPlayers:{DEF:1,MID:1,FWD:1},tags:['4v4','7v7','9v9','11v11'],steps:[{label:'Winger has ball \u2014 fullback behind',moves:{M1:[.48,.15],D1:[.3,.2],F1:[.68,.4]},ballCarrier:'M1',duration:16},{label:'Fullback sprints past \u2014 winger holds',moves:{D1:[.55,.08],M1:[.5,.18]},ballCarrier:'M1',duration:22},{label:'Winger passes to overlapping fullback',moves:{D1:[.65,.06],M1:[.55,.25],F1:[.72,.35]},ballCarrier:'D1',duration:18},{label:'Fullback delivers \u2014 forward attacks',moves:{D1:[.72,.1],F1:[.78,.38],M1:[.65,.3]},ballCarrier:'F1',duration:18}]},
+{name:'Switch of Play',description:'Move ball from one flank to the other to exploit space.',category:'build-up',minPlayers:{DEF:2,MID:3},tags:['9v9','11v11'],steps:[{label:'Ball on left with wide mid',moves:{M1:[.45,.15],M2:[.42,.5],M3:[.45,.85],D1:[.28,.2],D2:[.28,.8]},ballCarrier:'M1',duration:16},{label:'Pass inside to central mid',moves:{M2:[.4,.45]},ballCarrier:'M2',duration:18},{label:'Central mid switches to far side',moves:{M3:[.5,.88],D2:[.35,.78]},ballCarrier:'M3',duration:22},{label:'Right mid receives with space',moves:{M3:[.55,.85],F1:[.68,.6]},ballCarrier:'M3',duration:16}]},
+{name:'Counter Attack',description:'Quick transition from defense to attack after winning ball.',category:'transition',minPlayers:{DEF:1,MID:1,FWD:1},tags:['4v4','7v7','9v9','11v11'],steps:[{label:'Defender wins ball',moves:{D1:[.25,.35],M1:[.38,.5],F1:[.55,.55]},ballCarrier:'D1',duration:14},{label:'Quick pass to midfielder',moves:{M1:[.42,.48],F1:[.6,.5]},ballCarrier:'M1',duration:16},{label:'Midfielder plays through ball',moves:{M1:[.55,.45],F1:[.72,.42]},ballCarrier:'M1',duration:18},{label:'Forward through on goal',moves:{F1:[.82,.45],M1:[.65,.5]},ballCarrier:'F1',duration:16}]},
+{name:'Through Ball',description:'Weighted pass behind defense for a timed forward run.',category:'attacking',minPlayers:{MID:1,FWD:1},tags:['4v4','7v7','9v9','11v11'],steps:[{label:'Midfielder on ball \u2014 forward level with defense',moves:{M1:[.48,.5],F1:[.62,.5]},ballCarrier:'M1',duration:16},{label:'Forward makes diagonal run behind',moves:{F1:[.72,.35],M1:[.5,.48]},ballCarrier:'M1',duration:20},{label:'Through ball into path',moves:{F1:[.8,.3]},ballCarrier:'F1',duration:20},{label:'Forward bearing down on goal',moves:{F1:[.88,.38]},ballCarrier:'F1',duration:14}]},
+{name:'Third Man Run',description:'Two quick passes to find a third player running into space.',category:'combination',minPlayers:{DEF:1,MID:2},tags:['9v9','11v11'],steps:[{label:'Defender has ball \u2014 M1 drops',moves:{D1:[.28,.4],M1:[.35,.45],M2:[.48,.55]},ballCarrier:'D1',duration:16},{label:'Pass to M1 \u2014 M2 runs beyond',moves:{M1:[.38,.45],M2:[.52,.5]},ballCarrier:'M1',duration:16},{label:'M1 lays off \u2014 M2 into space',moves:{M2:[.6,.45]},ballCarrier:'M2',duration:20},{label:'M2 receives beyond pressure',moves:{M2:[.65,.45],F1:[.72,.5],M1:[.5,.5]},ballCarrier:'M2',duration:16}]},
+{name:'Diamond Passing',description:'Four players pass in a diamond to pull defenders out of position.',category:'combination',minPlayers:{MID:2,FWD:1,DEF:1},tags:['4v4','7v7','9v9','11v11'],steps:[{label:'Diamond forms \u2014 back point has ball',moves:{D1:[.35,.5],M1:[.45,.3],M2:[.45,.7],F1:[.58,.5]},ballCarrier:'D1',duration:16},{label:'Pass to left point',moves:{M1:[.47,.28]},ballCarrier:'M1',duration:16},{label:'Left passes to top',moves:{F1:[.6,.48],D1:[.4,.5]},ballCarrier:'F1',duration:16},{label:'Top plays to right point',moves:{M2:[.5,.68],M1:[.52,.35]},ballCarrier:'M2',duration:16},{label:'Right returns to back \u2014 cycle complete',moves:{D1:[.42,.52],F1:[.62,.5]},ballCarrier:'D1',duration:16}]}
+];
+
+// ── Models ───────────────────────────────────────────────
+let _pid=1;
+class Player{constructor(n,num,role){this.name=n;this.number=num;this.role=role;this.playerName='';this.x=0;this.y=0;this.direction=0;this.id=_pid++}}
+class Team{constructor(n,fm,side,color){this.name=n;this.formation=fm;this.side=side;this.color=color;this.players=[]}}
+
+// ── Play Executor ────────────────────────────────────────
+function resolveRoles(team){const m={};const c={DEF:0,MID:0,FWD:0};const p={DEF:'D',MID:'M',FWD:'F'};for(const pl of team.players){if(pl.role==='GK')m.GK=pl;else if(pl.role in c){c[pl.role]++;m[`${p[pl.role]}${c[pl.role]}`]=pl}}return m}
+function isPlayCompat(play,team,fmt){const c={DEF:0,MID:0,FWD:0,GK:0};for(const p of team.players)c[p.role]=(c[p.role]||0)+1;for(const[r,n]of Object.entries(play.minPlayers||{}))if((c[r]||0)<n)return false;return(play.tags||[]).includes(fmt)}
+
+class PlayExecutor{
+constructor(play,team,field,mirror){this.play=play;this.team=team;this.field=field;this.mirror=mirror;this.roleMap=resolveRoles(team);this.currentStep=0;this.stepTick=0;this.state='idle';this.passProgress=0;this.passFrom=null;this.passTo=null;this.pre={};for(const[r,p]of Object.entries(this.roleMap))this.pre[r]={x:p.x,y:p.y}}
+scale(nx,ny){if(this.mirror)nx=1-nx;return[nx*this.field.length,ny*this.field.width]}
+start(){this.currentStep=0;this.stepTick=0;this.state='moving';this._carrier=this.play.steps[0].ballCarrier?this.roleMap[this.play.steps[0].ballCarrier]:null}
+tick(ball){if(this.state==='idle'||this.state==='complete')return;const step=this.play.steps[this.currentStep];if(this.state==='passing'){this.passProgress+=.15;if(this.passProgress>=1){this.state='moving';this._carrier=step.ballCarrier?this.roleMap[step.ballCarrier]:null;if(this._carrier){ball.x=this._carrier.x;ball.y=this._carrier.y}}else{const t=this.passProgress*this.passProgress*(3-2*this.passProgress);ball.x=this.passFrom.x+(this.passTo.x-this.passFrom.x)*t;ball.y=this.passFrom.y+(this.passTo.y-this.passFrom.y)*t}return}this.stepTick++;let allOk=true;for(const[ref,[nx,ny]]of Object.entries(step.moves)){const p=this.roleMap[ref];if(!p)continue;const[tx,ty]=this.scale(nx,ny);const d=Math.hypot(tx-p.x,ty-p.y);if(d>.5){allOk=false;const spd=Math.min(d/Math.max(1,step.duration-this.stepTick)/.25,9);const md=spd*.25;const a=Math.atan2(ty-p.y,tx-p.x);p.x+=Math.cos(a)*md;p.y+=Math.sin(a)*md}}if(this._carrier){ball.x=this._carrier.x;ball.y=this._carrier.y}if(this.stepTick>=step.duration||allOk)this._advance(ball)}
+_advance(ball){const oc=this.play.steps[this.currentStep].ballCarrier;this.currentStep++;if(this.currentStep>=this.play.steps.length){this.state='complete';return}const ns=this.play.steps[this.currentStep];this.stepTick=0;if(oc&&ns.ballCarrier&&oc!==ns.ballCarrier){const op=this.roleMap[oc],np=this.roleMap[ns.ballCarrier];if(op&&np){this.state='passing';this.passFrom={x:op.x,y:op.y};if(ns.ballCarrier in ns.moves){const[tx,ty]=this.scale(...ns.moves[ns.ballCarrier]);this.passTo={x:tx,y:ty}}else this.passTo={x:np.x,y:np.y};this.passProgress=0;return}}this._carrier=ns.ballCarrier?this.roleMap[ns.ballCarrier]:null;if(this._carrier){ball.x=this._carrier.x;ball.y=this._carrier.y}}
+getTargets(){if(this.currentStep>=this.play.steps.length)return{};const s=this.play.steps[this.currentStep];const t={};for(const[r,[nx,ny]]of Object.entries(s.moves)){const p=this.roleMap[r];if(p)t[p.id]=this.scale(nx,ny)}return t}
+restore(){for(const[r,pos]of Object.entries(this.pre)){const p=this.roleMap[r];if(p){p.x=pos.x;p.y=pos.y}}}
+}
+
+// ── Main App ─────────────────────────────────────────────
+class SoccerBoard{
+constructor(){
+this.canvas=document.getElementById('field');this.ctx=this.canvas.getContext('2d');
+this.format='7v7';this.field={...FIELDS['7v7']};this.displayMode='position';
+this.teamA=this._makeTeam('Blues','2-3-1','right',PALETTE[0]);
+this.teamB=this._makeTeam('Reds','3-2-1','left',PALETTE[1]);
+this.ball={x:this.field.length/2,y:this.field.width/2};
+this.selected=new Set();this.dragTarget=null;this.dragging=false;this.boxSelect=null;
+this.playMode=false;this.playRunning=false;this.playExecutor=null;this.playSpeed=1;this.playFrameAcc=0;this.selectedPlay=null;this.customPlays=[];
+this.recording=false;this.recorder=null;this.recCarrier=null;
+this._resize();this._bindEvents();
+this._applyFormation(this.teamA);this._applyFormation(this.teamB);
+for(const p of this.teamA.players)p.direction=0;
+for(const p of this.teamB.players)p.direction=Math.PI;
+this._buildUI();this._loop();
+}
+
+_makeTeam(name,fm,side,color){const t=new Team(name,fm,side,color);t.players=this._rosterFor(fm);return t}
+
+_rosterFor(fm){
+const parts=fm.split('-').map(Number);let counts;
+if(parts.length===3)counts=[['DEF',parts[0]],['MID',parts[1]],['FWD',parts[2]]];
+else counts=[['DEF',parts[0]],['MID',parts[1]+parts[2]],['FWD',parts[3]]];
+const nm={DEF:DEF_NAMES,MID:MID_NAMES,FWD:FWD_NAMES};
+const players=[new Player('GK',1,'GK')];let num=2;
+for(const[role,n]of counts){for(let i=0;i<n;i++){const name=i<nm[role].length?nm[role][i]:`${ROLE_ABBR[role]}${i+1}`;players.push(new Player(name,num++,role))}}
+return players;
+}
+
+_makeCustomRoster(count,side){
+const players=[];
+if(count<1)return players;
+players.push(new Player('GK',1,'GK'));
+const outfield=count-1;
+let nDef,nMid,nFwd;
+if(outfield<=2){nDef=1;nMid=Math.max(0,outfield-1);nFwd=0}
+else if(outfield<=4){nDef=1;nMid=outfield-2;nFwd=1}
+else if(outfield<=6){nDef=2;nMid=outfield-3;nFwd=1}
+else if(outfield<=8){nDef=3;nMid=outfield-4;nFwd=1}
+else{nDef=Math.floor(outfield*.35);nFwd=Math.max(1,Math.floor(outfield*.2));nMid=outfield-nDef-nFwd}
+const nm={DEF:DEF_NAMES,MID:MID_NAMES,FWD:FWD_NAMES};
+let num=2;
+for(const[role,n]of[['DEF',nDef],['MID',nMid],['FWD',nFwd]]){
+for(let i=0;i<n;i++){const name=i<nm[role].length?nm[role][i]:`${ROLE_ABBR[role]}${i+1}`;players.push(new Player(name,num++,role))}}
+return players;
+}
+
+_spreadPlayers(team){
+const fl=this.field.length,fw=this.field.width;
+const isRight=team.side==='right';
+const gk=team.players.find(p=>p.role==='GK');
+if(gk){gk.x=isRight?fl*.05:fl*.95;gk.y=fw*.5}
+const outfield=team.players.filter(p=>p.role!=='GK');
+const n=outfield.length;if(!n)return;
+const defs=outfield.filter(p=>p.role==='DEF');
+const mids=outfield.filter(p=>p.role==='MID');
+const fwds=outfield.filter(p=>p.role==='FWD');
+const spread=(arr,baseX)=>{
+const count=arr.length;if(!count)return;
+const step=fw/(count+1);
+for(let i=0;i<count;i++){
+arr[i].x=isRight?fl*baseX:fl*(1-baseX);
+arr[i].y=step*(i+1);
+}};
+spread(defs,.22);spread(mids,.45);spread(fwds,.7);
+}
+
+_applyFormation(team){
+const fmts=FORMATIONS[this.format];const pos=fmts?.[team.formation]||Object.values(fmts||{})[0];
+if(!pos)return;const ri={};
+for(const p of team.players){const idx=ri[p.role]||0;if(pos[p.role]&&idx<pos[p.role].length){let[nx,ny]=pos[p.role][idx];if(team.side==='left')nx=1-nx;p.x=nx*this.field.length;p.y=ny*this.field.width}ri[p.role]=idx+1}
+}
+
+// ── Coordinates ──────────────────────────────────────
+_resize(){
+const c=this.canvas.parentElement;const r=c.getBoundingClientRect();const dpr=window.devicePixelRatio||1;
+this.canvasW=r.width;this.canvasH=r.height;
+this.canvas.width=this.canvasW*dpr;this.canvas.height=this.canvasH*dpr;
+this.canvas.style.width=this.canvasW+'px';this.canvas.style.height=this.canvasH+'px';
+this.ctx.setTransform(dpr,0,0,dpr,0,0);
+const pad=30,aw=this.canvasW-pad*2,ah=this.canvasH-pad*2;
+const ratio=this.field.length/this.field.width;
+if(aw/ah>ratio){this.fh=ah;this.fw=ah*ratio}else{this.fw=aw;this.fh=aw/ratio}
+this.fx=(this.canvasW-this.fw)/2;this.fy=(this.canvasH-this.fh)/2;
+}
+f2s(fx,fy){return[this.fx+fx/this.field.length*this.fw,this.fy+fy/this.field.width*this.fh]}
+s2f(sx,sy){return[(sx-this.fx)/this.fw*this.field.length,(sy-this.fy)/this.fh*this.field.width]}
+_onField(sx,sy){return sx>=this.fx&&sx<=this.fx+this.fw&&sy>=this.fy&&sy<=this.fy+this.fh}
+
+// ── Render loop ──────────────────────────────────────
+_loop(){if(this.playRunning)this._tickPlay();this._draw();requestAnimationFrame(()=>this._loop())}
+
+_draw(){
+const ctx=this.ctx;ctx.clearRect(0,0,this.canvasW,this.canvasH);
+this._drawField(ctx);this._drawBall(ctx);this._drawPlayers(ctx);
+if(this.playMode)this._drawPlayOverlay(ctx);
+if(this.boxSelect)this._drawBox(ctx);
+}
+
+_drawField(ctx){
+const stripes=10,sh=this.fh/stripes;
+for(let i=0;i<=stripes;i++){ctx.fillStyle=i%2===0?'#288a4e':'#237d44';ctx.fillRect(this.fx,this.fy+i*sh,this.fw,sh+1)}
+ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(this.fx,this.fy,this.fw,this.fh);
+const cx=this.fx+this.fw/2,cy=this.fy+this.fh/2;
+ctx.beginPath();ctx.moveTo(cx,this.fy);ctx.lineTo(cx,this.fy+this.fh);ctx.stroke();
+const cr=9/this.field.length*this.fw;ctx.beginPath();ctx.arc(cx,cy,cr,0,Math.PI*2);ctx.stroke();
+ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx,cy,4,0,Math.PI*2);ctx.fill();
+const paW=this.field.penaltyArea/this.field.length*this.fw;
+const paH=this.field.goalWidth*3/this.field.width*this.fh;
+ctx.strokeRect(this.fx,cy-paH/2,paW,paH);ctx.strokeRect(this.fx+this.fw-paW,cy-paH/2,paW,paH);
+const gaH=this.field.goalWidth*1.6/this.field.width*this.fh,gaW=paW*.45;
+ctx.strokeRect(this.fx,cy-gaH/2,gaW,gaH);ctx.strokeRect(this.fx+this.fw-gaW,cy-gaH/2,gaW,gaH);
+const gwPx=this.field.goalWidth/this.field.width*this.fh,glW=10;
+ctx.fillStyle='#ddd';
+ctx.fillRect(this.fx-glW,cy-gwPx/2,glW,gwPx);ctx.strokeRect(this.fx-glW,cy-gwPx/2,glW,gwPx);
+ctx.fillRect(this.fx+this.fw,cy-gwPx/2,glW,gwPx);ctx.strokeRect(this.fx+this.fw,cy-gwPx/2,glW,gwPx);
+if(this.field.buildOutLine){const bol=this.field.buildOutLine/this.field.length*this.fw;ctx.setLineDash([5,5]);ctx.strokeStyle='#c8c8c8';ctx.lineWidth=1;for(const sx of[this.fx+bol,this.fx+this.fw-bol]){ctx.beginPath();ctx.moveTo(sx,this.fy);ctx.lineTo(sx,this.fy+this.fh);ctx.stroke()}ctx.setLineDash([])}
+}
+
+_drawBall(ctx){
+const[sx,sy]=this.f2s(this.ball.x,this.ball.y);const r=9;
+if(this.selected.has('ball')){ctx.strokeStyle='#ffd728';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx,sy,r+4,0,Math.PI*2);ctx.stroke()}
+ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(sx,sy,r,0,Math.PI*2);ctx.fill();
+ctx.strokeStyle='#2d2d2d';ctx.lineWidth=2;ctx.stroke();
+for(let i=0;i<5;i++){const a=(i*72-90)*Math.PI/180;ctx.fillStyle='#2d2d2d';ctx.beginPath();ctx.arc(sx+Math.cos(a)*r*.45,sy+Math.sin(a)*r*.45,2,0,Math.PI*2);ctx.fill()}
+}
+
+_drawPlayers(ctx){
+const PR=20;
+for(const[team,color]of[[this.teamA,this.teamA.color],[this.teamB,this.teamB.color]]){
+for(const p of team.players){
+const[sx,sy]=this.f2s(p.x,p.y);const sel=this.selected.has(p);
+let c=color;if(p.role==='GK'){const r=parseInt(c.slice(1,3),16),g=parseInt(c.slice(3,5),16),b=parseInt(c.slice(5,7),16);c=`rgb(${Math.min(255,r+100)},${Math.min(255,g+100)},${Math.max(0,b-40)})`}
+if(sel){ctx.strokeStyle='#ffd728';ctx.lineWidth=3;ctx.beginPath();ctx.arc(sx,sy,PR+5,0,Math.PI*2);ctx.stroke()}
+ctx.fillStyle='rgba(20,20,20,0.5)';ctx.beginPath();ctx.arc(sx+2,sy+2,PR,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=c;ctx.beginPath();ctx.arc(sx,sy,PR,0,Math.PI*2);ctx.fill();
+ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+let label;if(this.displayMode==='number')label=''+p.number;else if(this.displayMode==='name')label=(p.playerName||'').substring(0,4)||''+p.number;else label=`${ROLE_ABBR[p.role]||'?'}${p.number}`;
+ctx.fillStyle='#fff';ctx.font='bold 11px "Segoe UI",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,sx,sy);
+const angle=p.direction,al=PR+10,ax=sx+Math.cos(angle)*al,ay=sy+Math.sin(angle)*al,hl=7;
+ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax+Math.cos(angle+2.6)*hl,ay+Math.sin(angle+2.6)*hl);ctx.lineTo(ax+Math.cos(angle-2.6)*hl,ay+Math.sin(angle-2.6)*hl);ctx.fill();
+if(sel||this.displayMode!=='position'){let sub=null;if(this.displayMode==='position'||this.displayMode==='number')sub=p.name;else if(p.playerName)sub=p.name;
+if(sub){ctx.font='12px "Segoe UI",sans-serif';const tw=ctx.measureText(sub).width;ctx.fillStyle='rgba(0,0,0,0.7)';ctx.fillRect(sx-tw/2-4,sy+PR+8,tw+8,16);ctx.fillStyle='#e1e4eb';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(sub,sx,sy+PR+16)}}
+}}
+}
+
+_drawPlayOverlay(ctx){
+if(!this.playExecutor)return;
+const targets=this.playExecutor.getTargets();
+for(const[pid,[tx,ty]]of Object.entries(targets)){
+const p=[...this.teamA.players,...this.teamB.players].find(pl=>pl.id==pid);if(!p)continue;
+const[sx,sy]=this.f2s(p.x,p.y),[ex,ey]=this.f2s(tx,ty);
+if(Math.hypot(ex-sx,ey-sy)<5)continue;
+const tc=this.teamA.players.includes(p)?this.teamA.color:this.teamB.color;
+ctx.strokeStyle=tc;ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,ey);ctx.stroke();ctx.setLineDash([]);
+const a=Math.atan2(ey-sy,ex-sx);ctx.fillStyle=tc;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex+Math.cos(a+2.6)*10,ey+Math.sin(a+2.6)*10);ctx.lineTo(ex+Math.cos(a-2.6)*10,ey+Math.sin(a-2.6)*10);ctx.fill();
+ctx.fillStyle=tc+'30';ctx.beginPath();ctx.arc(ex,ey,18,0,Math.PI*2);ctx.fill();
+}
+if(this.playExecutor.state==='passing'&&this.playExecutor.passFrom){const[fx,fy]=this.f2s(this.playExecutor.passFrom.x,this.playExecutor.passFrom.y);const[tx,ty]=this.f2s(this.playExecutor.passTo.x,this.playExecutor.passTo.y);ctx.setLineDash([3,3]);ctx.strokeStyle='#ffd728';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(fx,fy);ctx.lineTo(tx,ty);ctx.stroke();ctx.setLineDash([])}
+const step=this.playExecutor.currentStep,total=this.playExecutor.play.steps.length;
+const stepLabel=step<total?this.playExecutor.play.steps[step].label:'';
+const ow=Math.min(500,this.fw-20),ox=this.fx+10,oy=this.fy+10;
+ctx.fillStyle='rgba(15,17,22,0.85)';ctx.beginPath();ctx.roundRect(ox,oy,ow,48,6);ctx.fill();ctx.strokeStyle='#32353e';ctx.lineWidth=1;ctx.stroke();
+ctx.fillStyle='#ffd728';ctx.font='bold 14px "Segoe UI",sans-serif';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(`${this.playExecutor.play.name} \u2014 Step ${step+1}/${total}`,ox+8,oy+4);
+ctx.fillStyle=this.playRunning?'#32c864':'#ffaa28';ctx.font='12px "Segoe UI",sans-serif';ctx.textAlign='right';ctx.fillText(this.playExecutor.state==='complete'?'COMPLETE':this.playRunning?'\u25b6 PLAYING':'\u23f8 PAUSED',ox+ow-8,oy+6);
+ctx.fillStyle='#e1e4eb';ctx.font='12px "Segoe UI",sans-serif';ctx.textAlign='left';ctx.fillText(stepLabel.substring(0,65),ox+8,oy+26);
+if(this.playExecutor.state==='complete'){const ccx=this.fx+this.fw/2,ccy=this.fy+this.fh/2;ctx.fillStyle='rgba(15,17,22,0.85)';ctx.beginPath();ctx.roundRect(ccx-100,ccy-18,200,36,8);ctx.fill();ctx.fillStyle='#32c864';ctx.font='bold 20px "Segoe UI",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Play Complete',ccx,ccy)}
+}
+
+_drawBox(ctx){
+const{x1,y1,x2,y2}=this.boxSelect;const l=Math.min(x1,x2),t=Math.min(y1,y2),w=Math.abs(x2-x1),h=Math.abs(y2-y1);
+ctx.fillStyle='rgba(90,135,255,0.15)';ctx.fillRect(l,t,w,h);ctx.strokeStyle='#5a87ff';ctx.lineWidth=2;ctx.strokeRect(l,t,w,h);
+}
+
+// ── Events ───────────────────────────────────────────
+_bindEvents(){
+window.addEventListener('resize',()=>this._resize());
+this.canvas.addEventListener('pointerdown',e=>this._pDown(e));
+this.canvas.addEventListener('pointermove',e=>this._pMove(e));
+this.canvas.addEventListener('pointerup',e=>this._pUp(e));
+this.canvas.addEventListener('pointercancel',e=>this._pUp(e));
+this.canvas.addEventListener('contextmenu',e=>{e.preventDefault();this._rightClick(e)});
+document.addEventListener('keydown',e=>this._keyDown(e));
+}
+_getPos(e){const r=this.canvas.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+_hitPlayer(sx,sy){for(const t of[this.teamA,this.teamB])for(let i=t.players.length-1;i>=0;i--){const p=t.players[i];const[px,py]=this.f2s(p.x,p.y);if(Math.hypot(sx-px,sy-py)<24)return p}return null}
+
+_pDown(e){
+const[mx,my]=this._getPos(e);this.canvas.setPointerCapture(e.pointerId);
+if(this.recording&&this.recCarrier==='picking'){const p=this._hitPlayer(mx,my);if(p){const rm=resolveRoles(this.teamA);const rev={};for(const[r,pl]of Object.entries(rm))rev[pl.id]=r;this.recCarrier=rev[p.id]||null;this._updateStatus(`Ball carrier: ${this.recCarrier||'none'}`);this._updateRecUI()}return}
+const[bx,by]=this.f2s(this.ball.x,this.ball.y);
+if(Math.hypot(mx-bx,my-by)<14){this.selected=new Set(['ball']);this.dragTarget='ball';this.dragging=true;this._updateSel();return}
+const hit=this._hitPlayer(mx,my);
+if(hit){const multi=e.shiftKey||e.ctrlKey||e.metaKey;if(multi){if(this.selected.has(hit))this.selected.delete(hit);else this.selected.add(hit)}else{if(!this.selected.has(hit))this.selected=new Set([hit])}this.dragTarget=hit;this.dragging=true;this._updateSel();return}
+if(this._onField(mx,my)){this.boxSelect={x1:mx,y1:my,x2:mx,y2:my};if(!e.shiftKey)this.selected=new Set();this._updateSel()}
+}
+
+_pMove(e){
+const[mx,my]=this._getPos(e);
+if(this.boxSelect){this.boxSelect.x2=mx;this.boxSelect.y2=my;return}
+if(!this.dragging||this.playRunning)return;
+let[fx,fy]=this.s2f(mx,my);fx=Math.max(0,Math.min(this.field.length,fx));fy=Math.max(0,Math.min(this.field.width,fy));
+if(this.dragTarget==='ball'){this.ball.x=fx;this.ball.y=fy}
+else if(this.dragTarget instanceof Player){const dt=this.dragTarget,dx=fx-dt.x,dy=fy-dt.y;for(const p of this.selected)if(p instanceof Player){p.x=Math.max(0,Math.min(this.field.length,p.x+dx));p.y=Math.max(0,Math.min(this.field.width,p.y+dy))}}
+}
+
+_pUp(e){
+if(this.boxSelect){const{x1,y1,x2,y2}=this.boxSelect;const l=Math.min(x1,x2),r=Math.max(x1,x2),t=Math.min(y1,y2),b=Math.max(y1,y2);
+if(Math.abs(r-l)>5||Math.abs(b-t)>5){for(const tm of[this.teamA,this.teamB])for(const p of tm.players){const[sx,sy]=this.f2s(p.x,p.y);if(sx>=l&&sx<=r&&sy>=t&&sy<=b)this.selected.add(p)}}
+this.boxSelect=null;this._updateSel()}
+this.dragging=false;this.dragTarget=null;
+}
+
+_rightClick(e){const[mx,my]=this._getPos(e);const p=this._hitPlayer(mx,my);if(p){this.selected=new Set([p]);this._showCtxMenu(mx,my,p);this._updateSel()}}
+
+_keyDown(e){
+if(e.key==='Escape'){if(this.playMode){this._stopPlay();return}if(this.recording){this._cancelRec();return}this.selected=new Set();this._updateSel();this._closeCtx()}
+else if(e.key==='Delete'||e.key==='Backspace'){this._removeSel()}
+else if(e.key==='r'||e.key==='R'){const step=e.shiftKey?-Math.PI/4:Math.PI/4;for(const p of this.selected)if(p instanceof Player)p.direction=(p.direction+step)%(Math.PI*2)}
+else if(e.key===' '){e.preventDefault();if(this.playMode){this.playRunning=!this.playRunning;this._updatePlayCtrl()}}
+else if(e.key==='.'&&this.playMode)this._stepPlay();
+else if(e.key==='t'||e.key==='T')this._cycleDisplay();
+else if(e.key==='p'||e.key==='P')this._togglePlayPanel();
+}
+
+// ── Actions ──────────────────────────────────────────
+_addPlayer(team,role,fx,fy){
+const used=new Set(team.players.map(p=>p.number));let num=1;while(used.has(num))num++;
+const name=`${ROLE_ABBR[role]||'?'}${num}`;const p=new Player(name,num,role);
+p.x=fx;p.y=fy;p.direction=team.side==='right'?0:Math.PI;
+team.players.push(p);this.selected=new Set([p]);this._buildUI();this._updateSel();
+}
+
+_setPlayerCount(team,count){
+count=Math.max(1,Math.min(15,count));
+team.players=this._makeCustomRoster(count,team.side);
+this._spreadPlayers(team);
+for(const p of team.players)p.direction=team.side==='right'?0:Math.PI;
+team.formation='custom';
+this.selected=new Set();this._buildUI();
+this._updateStatus(`${team.name}: ${count} players`);
+}
+
+_clearBoard(){
+this.teamA.players=[];this.teamB.players=[];
+this.teamA.formation='custom';this.teamB.formation='custom';
+this.ball.x=this.field.length/2;this.ball.y=this.field.width/2;
+this.selected=new Set();this._buildUI();this._updateStatus('Board cleared');
+}
+
+_removeSel(){for(const p of this.selected){if(!(p instanceof Player))continue;for(const t of[this.teamA,this.teamB]){const i=t.players.indexOf(p);if(i>=0){t.players.splice(i,1);break}}}this.selected=new Set();this._buildUI();this._updateSel()}
+
+_reset(){
+this._stopPlay();
+const defs={'2v2':['0-1-0','0-1-0'],'4v4':['1-1-1','2-0-1'],'7v7':['2-3-1','3-2-1'],'9v9':['3-3-2','4-3-1'],'11v11':['4-3-3','4-4-2']};
+const[fa,fb]=defs[this.format];
+this.teamA=this._makeTeam(this.teamA.name,fa,'right',this.teamA.color);
+this.teamB=this._makeTeam(this.teamB.name,fb,'left',this.teamB.color);
+this._applyFormation(this.teamA);this._applyFormation(this.teamB);
+for(const p of this.teamA.players)p.direction=0;for(const p of this.teamB.players)p.direction=Math.PI;
+this.ball.x=this.field.length/2;this.ball.y=this.field.width/2;
+const k=this.teamA.players.find(p=>p.role==='FWD')||this.teamA.players[1];
+if(k){k.x=this.ball.x;k.y=this.ball.y}
+this.selected=new Set();this._buildUI();this._updateStatus('Kickoff');
+}
+
+_switchFormat(fmt){
+this._stopPlay();this.format=fmt;this.field={...FIELDS[fmt]};
+const defs={'2v2':['0-1-0','0-1-0'],'4v4':['1-1-1','2-0-1'],'7v7':['2-3-1','3-2-1'],'9v9':['3-3-2','4-3-1'],'11v11':['4-3-3','4-4-2']};
+const[fa,fb]=defs[fmt];
+this.teamA=this._makeTeam(this.teamA.name,fa,'right',this.teamA.color);
+this.teamB=this._makeTeam(this.teamB.name,fb,'left',this.teamB.color);
+this._applyFormation(this.teamA);this._applyFormation(this.teamB);
+for(const p of this.teamA.players)p.direction=0;for(const p of this.teamB.players)p.direction=Math.PI;
+this._resize();this.ball.x=this.field.length/2;this.ball.y=this.field.width/2;
+const k=this.teamA.players.find(p=>p.role==='FWD')||this.teamA.players[1];
+if(k){k.x=this.ball.x;k.y=this.ball.y}
+this.selected=new Set();this._buildUI();
+}
+
+_changeFormation(team,fm){
+if(fm===team.formation)return;
+const newT=this._makeTeam(team.name,fm,team.side,team.color);
+this._applyFormation(newT);for(const p of newT.players)p.direction=team.side==='right'?0:Math.PI;
+if(team===this.teamA)this.teamA=newT;else this.teamB=newT;
+this.selected=new Set();this._buildUI();
+}
+
+_cycleDisplay(){const m=['position','name','number'];this.displayMode=m[(m.indexOf(this.displayMode)+1)%m.length];this._updateDisplayBtn()}
+
+// ── Play system ──────────────────────────────────────
+_startPlay(play){
+this.playExecutor=new PlayExecutor(play,this.teamA,this.field,this.teamA.side==='left');
+this.playExecutor.start();this.playMode=true;this.playRunning=true;this.playFrameAcc=0;
+this.selected=new Set();
+const c=play.steps[0].ballCarrier;if(c&&this.playExecutor.roleMap[c]){const p=this.playExecutor.roleMap[c];this.ball.x=p.x;this.ball.y=p.y}
+this._updatePlayCtrl();this._updateSel();
+}
+_tickPlay(){if(!this.playExecutor||this.playExecutor.state==='complete'){this.playRunning=false;this._updatePlayCtrl();return}const fpt=Math.max(1,Math.round(10/this.playSpeed));this.playFrameAcc++;if(this.playFrameAcc>=fpt){this.playFrameAcc=0;this.playExecutor.tick(this.ball)}}
+_stepPlay(){if(!this.playExecutor||this.playExecutor.state==='complete')return;this.playRunning=false;this.playExecutor.tick(this.ball);this._updatePlayCtrl()}
+_stopPlay(){if(this.playExecutor)this.playExecutor.restore();this.playMode=false;this.playRunning=false;this.playExecutor=null;this._updatePlayCtrl();this._updateStatus('Play stopped')}
+
+// ── Recording ────────────────────────────────────────
+_startRecording(){this.recording=true;this.recorder={steps:[],ballCarrier:null};this.recCarrier=null;this._updateRecUI();this._updateStatus('Recording: position players, then capture')}
+_captureStep(){if(!this.recorder)return;const rm=resolveRoles(this.teamA);const moves={};for(const[ref,p]of Object.entries(rm))moves[ref]=[+(p.x/this.field.length).toFixed(3),+(p.y/this.field.width).toFixed(3)];this.recorder.steps.push({label:`Step ${this.recorder.steps.length+1}`,moves,ballCarrier:this.recCarrier,duration:20});this._updateStatus(`Captured step ${this.recorder.steps.length}`);this._updateRecUI()}
+_undoStep(){if(this.recorder&&this.recorder.steps.length){this.recorder.steps.pop();this._updateRecUI()}}
+_finishRec(){if(!this.recorder||!this.recorder.steps.length){this._updateStatus('Capture at least one step');return}const name=prompt('Play name:',`Custom Play ${this.customPlays.length+1}`);if(!name)return;const desc=prompt('Description:','Custom pattern');const play={name,description:desc||'',category:'custom',minPlayers:{},tags:[this.format],steps:this.recorder.steps};this.customPlays.push(play);this.recording=false;this.recorder=null;this.recCarrier=null;const blob=new Blob([JSON.stringify(play,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`play_${name.toLowerCase().replace(/\s+/g,'_')}.json`;a.click();this._updateStatus(`Play saved: ${name}`);this._buildPlayList();this._updateRecUI()}
+_cancelRec(){this.recording=false;this.recorder=null;this.recCarrier=null;this._updateRecUI();this._updateStatus('Recording cancelled')}
+
+// ── Save/Load ────────────────────────────────────────
+_saveBoard(){const d={format:this.format,teamA:this._tj(this.teamA),teamB:this._tj(this.teamB),ball:{x:+this.ball.x.toFixed(2),y:+this.ball.y.toFixed(2)}};const b=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`board_${Date.now()}.json`;a.click();this._updateStatus('Board saved')}
+_loadBoard(){const inp=document.createElement('input');inp.type='file';inp.accept='.json';inp.onchange=()=>{const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);this.format=d.format;this.field={...FIELDS[d.format]};this.teamA=this._lj(d.teamA,'right');this.teamB=this._lj(d.teamB,'left');this.ball.x=d.ball.x;this.ball.y=d.ball.y;this._resize();this._buildUI();this._updateStatus('Board loaded')}catch(e){this._updateStatus('Load failed: '+e.message)}};r.readAsText(f)};inp.click()}
+_loadCustomPlay(){const inp=document.createElement('input');inp.type='file';inp.accept='.json';inp.onchange=()=>{const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const p=JSON.parse(r.result);this.customPlays.push(p);this._buildPlayList();this._updateStatus(`Loaded: ${p.name}`)}catch(e){this._updateStatus('Load failed')}};r.readAsText(f)};inp.click()}
+_saveImage(){const a=document.createElement('a');a.href=this.canvas.toDataURL('image/png');a.download=`tactical_${Date.now()}.png`;a.click();this._updateStatus('Image saved')}
+_tj(t){return{name:t.name,formation:t.formation,color:t.color,players:t.players.map(p=>({name:p.name,number:p.number,role:p.role,playerName:p.playerName||'',x:+p.x.toFixed(2),y:+p.y.toFixed(2),direction:+p.direction.toFixed(3)}))}}
+_lj(d,side){const t=new Team(d.name,d.formation,side,d.color);t.players=d.players.map(pd=>{const p=new Player(pd.name,pd.number,pd.role);p.x=pd.x;p.y=pd.y;p.playerName=pd.playerName||'';p.direction=pd.direction||(side==='right'?0:Math.PI);return p});return t}
+
+// ── Context menu ─────────────────────────────────────
+_showCtxMenu(sx,sy,player){
+const menu=document.getElementById('context-menu');menu.innerHTML='';menu.style.display='block';
+const rect=this.canvas.getBoundingClientRect();menu.style.left=rect.left+sx+'px';menu.style.top=rect.top+sy+'px';
+const items=[['Edit Name',()=>{const n=prompt('Player name:',player.playerName||'');if(n!==null)player.playerName=n;this._buildUI()}],['Edit Position',()=>{const n=prompt('Position:',player.name);if(n)player.name=n;this._buildUI()}],['Edit Number',()=>{const n=prompt('Number:',player.number);if(n&&!isNaN(+n))player.number=+n;this._buildUI()}]];
+for(const role of['GK','DEF','MID','FWD'])if(role!==player.role)items.push([`\u2192 ${role}`,()=>{player.role=role;this._buildUI()}]);
+items.push(['Remove',()=>{for(const t of[this.teamA,this.teamB]){const i=t.players.indexOf(player);if(i>=0){t.players.splice(i,1);break}}this.selected=new Set();this._buildUI()}]);
+for(const[label,fn]of items){const li=document.createElement('div');li.className='ctx-item';li.textContent=label;li.onclick=()=>{fn();this._closeCtx()};menu.appendChild(li)}
+requestAnimationFrame(()=>{const mr=menu.getBoundingClientRect();if(mr.right>window.innerWidth)menu.style.left=(window.innerWidth-mr.width-4)+'px';if(mr.bottom>window.innerHeight)menu.style.top=(window.innerHeight-mr.height-4)+'px'});
+const h=e=>{if(!menu.contains(e.target)){this._closeCtx();document.removeEventListener('pointerdown',h)}};setTimeout(()=>document.addEventListener('pointerdown',h),50);
+}
+_closeCtx(){document.getElementById('context-menu').style.display='none'}
+
+// ── UI Building ──────────────────────────────────────
+_buildUI(){this._buildFmtBtns();this._buildTeams();this._buildPlayList();this._updateDisplayBtn();this._updatePlayCtrl();this._updateRecUI()}
+
+_buildFmtBtns(){const bar=document.getElementById('format-btns');bar.innerHTML='';for(const fmt of['2v2','4v4','7v7','9v9','11v11']){const b=document.createElement('button');b.textContent=fmt;b.className='btn btn-sm'+(fmt===this.format?' active':'');b.onclick=()=>this._switchFormat(fmt);bar.appendChild(b)}}
+
+_buildTeams(){
+for(const[key,team]of[['a',this.teamA],['b',this.teamB]]){
+const panel=document.getElementById(`team-${key}`);panel.innerHTML='';
+const hdr=document.createElement('div');hdr.className='team-header';
+const title=document.createElement('span');title.textContent=team.name;title.style.fontWeight='bold';hdr.appendChild(title);
+const sw=document.createElement('input');sw.type='color';sw.value=team.color;sw.className='color-swatch';sw.onchange=()=>{team.color=sw.value};hdr.appendChild(sw);panel.appendChild(hdr);
+
+const fmBar=document.createElement('div');fmBar.className='fm-bar';
+const formations=Object.keys(FORMATIONS[this.format]||{});
+for(const fm of formations){const b=document.createElement('button');b.textContent=fm;b.className='btn btn-sm'+(fm===team.formation?' active':'');b.onclick=()=>this._changeFormation(team,fm);fmBar.appendChild(b)}
+panel.appendChild(fmBar);
+
+const list=document.createElement('div');list.className='player-list';
+for(const p of team.players){const row=document.createElement('div');row.className='player-row'+(this.selected.has(p)?' selected':'');
+const dot=document.createElement('span');dot.className='role-dot';dot.style.backgroundColor=team.color;dot.textContent=ROLE_ABBR[p.role]||'?';row.appendChild(dot);
+const info=document.createElement('span');info.className='player-info';info.textContent=`#${p.number} ${p.name}${p.playerName?' ('+p.playerName+')':''}`;row.appendChild(info);
+row.onclick=e=>{if(e.shiftKey){if(this.selected.has(p))this.selected.delete(p);else this.selected.add(p)}else this.selected=new Set([p]);this._updateSel()};
+list.appendChild(row)}
+panel.appendChild(list);
+
+const addRow=document.createElement('div');addRow.className='add-row';
+const numInp=document.createElement('input');numInp.type='number';numInp.min='1';numInp.max='15';numInp.value=team.players.length||'7';numInp.id=`count-${key}`;
+addRow.appendChild(numInp);
+const setBtn=document.createElement('button');setBtn.className='btn btn-sm';setBtn.textContent='Set #';setBtn.onclick=()=>this._setPlayerCount(team,parseInt(numInp.value)||7);addRow.appendChild(setBtn);
+const addBtn=document.createElement('button');addBtn.className='btn btn-sm';addBtn.textContent='+ Add';addBtn.onclick=()=>this._addPlayer(team,'MID',this.field.length/2,this.field.width/2);addRow.appendChild(addBtn);
+panel.appendChild(addRow);
+}
+}
+
+_buildPlayList(){
+const list=document.getElementById('play-list');if(!list)return;list.innerHTML='';
+const all=[...STANDARD_PLAYS,...this.customPlays];
+for(const play of all){const ok=isPlayCompat(play,this.teamA,this.format);
+const card=document.createElement('div');card.className='play-card'+(ok?'':' disabled')+(play===this.selectedPlay?' selected':'');
+const nm=document.createElement('div');nm.className='play-name';nm.textContent=play.name+(play.category==='custom'?' \u2605':'');card.appendChild(nm);
+const desc=document.createElement('div');desc.className='play-desc';desc.textContent=play.description.substring(0,60)+(play.description.length>60?'...':'');card.appendChild(desc);
+const meta=document.createElement('div');meta.className='play-meta';meta.textContent=`${play.steps.length} steps | ${(play.tags||[]).join(' ')}`;card.appendChild(meta);
+if(ok){card.onclick=()=>{this.selectedPlay=play;this._buildPlayList()};if(play===this.selectedPlay){const rb=document.createElement('button');rb.className='btn btn-run';rb.textContent='\u25b6 Run';rb.onclick=e=>{e.stopPropagation();this._startPlay(play)};card.appendChild(rb)}}
+list.appendChild(card)}
+}
+
+_updateDisplayBtn(){const b=document.getElementById('display-mode-btn');if(b){const l={position:'Pos',name:'Name',number:'#Num'};b.textContent=l[this.displayMode]}}
+_updatePlayCtrl(){const c=document.getElementById('play-controls');if(c){c.style.display=this.playMode?'flex':'none';const b=document.getElementById('play-pause-btn');if(b)b.textContent=this.playRunning?'\u23f8':'\u25b6'}}
+_updateRecUI(){const b=document.getElementById('record-bar');if(b){b.style.display=this.recording?'flex':'none';const i=document.getElementById('rec-info');if(i){const n=this.recorder?this.recorder.steps.length:0;i.textContent=`\u23fa REC | Steps: ${n} | Carrier: ${this.recCarrier||'none'}`}}}
+_updateSel(){this._buildTeams()}
+_updateStatus(msg){const el=document.getElementById('status');if(el)el.textContent=msg}
+_togglePlayPanel(){const p=document.getElementById('play-panel'),t=document.getElementById('team-panels');if(p.style.display==='none'||!p.style.display){p.style.display='block';t.style.display='none'}else{p.style.display='none';t.style.display='block'}}
+}
+
+window.addEventListener('DOMContentLoaded',()=>{window.app=new SoccerBoard()});
+</script>
+</body>
+</html>

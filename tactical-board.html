@@ -205,13 +205,16 @@ for(let i=0;i<count;i++){
 arr[i].x=isRight?fl*baseX:fl*(1-baseX);
 arr[i].y=step*(i+1);
 }};
-spread(defs,.22);spread(mids,.45);spread(fwds,.7);
+spread(defs,.15);spread(mids,.30);spread(fwds,.45);
 }
 
 _applyFormation(team){
 const fmts=FORMATIONS[this.format];const pos=fmts?.[team.formation]||Object.values(fmts||{})[0];
-if(!pos)return;const ri={};
-for(const p of team.players){const idx=ri[p.role]||0;if(pos[p.role]&&idx<pos[p.role].length){let[nx,ny]=pos[p.role][idx];if(team.side==='left')nx=1-nx;p.x=nx*this.field.length;p.y=ny*this.field.width}ri[p.role]=idx+1}
+if(!pos)return;
+let maxX=0;for(const coords of Object.values(pos))for(const[nx]of coords)if(nx>maxX)maxX=nx;
+const scale=maxX>0.5?0.48/maxX:1;
+const ri={};
+for(const p of team.players){const idx=ri[p.role]||0;if(pos[p.role]&&idx<pos[p.role].length){let[nx,ny]=pos[p.role][idx];nx=nx*scale;if(team.side==='left')nx=1-nx;p.x=nx*this.field.length;p.y=ny*this.field.width}ri[p.role]=idx+1}
 }
 
 // ── Coordinates ──────────────────────────────────────

@@ -148,7 +148,7 @@ this.format='7v7';this.field={...FIELDS['7v7']};this.displayMode='position';
 this.teamA=this._makeTeam('Blues','2-3-1','right',PALETTE[0]);
 this.teamB=this._makeTeam('Reds','3-2-1','left',PALETTE[1]);
 this.ball={x:this.field.length/2,y:this.field.width/2};
-this.selected=new Set();this.dragTarget=null;this.dragging=false;this.boxSelect=null;
+this.selected=new Set();this.dragTarget=null;this.dragging=false;this.boxSelect=null;this.ballLockedTo=null;
 this.playMode=false;this.playRunning=false;this.playExecutor=null;this.playSpeed=1;this.playFrameAcc=0;this.selectedPlay=null;this.customPlays=[];
 this.recording=false;this.recorder=null;this.recCarrier=null;
 this._resize();this._bindEvents();
@@ -205,13 +205,16 @@ for(let i=0;i<count;i++){
 arr[i].x=isRight?fl*baseX:fl*(1-baseX);
 arr[i].y=step*(i+1);
 }};
-spread(defs,.22);spread(mids,.45);spread(fwds,.7);
+spread(defs,.15);spread(mids,.30);spread(fwds,.45);
 }
 
 _applyFormation(team){
 const fmts=FORMATIONS[this.format];const pos=fmts?.[team.formation]||Object.values(fmts||{})[0];
-if(!pos)return;const ri={};
-for(const p of team.players){const idx=ri[p.role]||0;if(pos[p.role]&&idx<pos[p.role].length){let[nx,ny]=pos[p.role][idx];if(team.side==='left')nx=1-nx;p.x=nx*this.field.length;p.y=ny*this.field.width}ri[p.role]=idx+1}
+if(!pos)return;
+let maxX=0;for(const coords of Object.values(pos))for(const[nx]of coords)if(nx>maxX)maxX=nx;
+const scale=maxX>0.5?0.48/maxX:1;
+const ri={};
+for(const p of team.players){const idx=ri[p.role]||0;if(pos[p.role]&&idx<pos[p.role].length){let[nx,ny]=pos[p.role][idx];nx=nx*scale;if(team.side==='left')nx=1-nx;p.x=nx*this.field.length;p.y=ny*this.field.width}ri[p.role]=idx+1}
 }
 
 // ── Coordinates ──────────────────────────────────────
@@ -231,7 +234,7 @@ s2f(sx,sy){return[(sx-this.fx)/this.fw*this.field.length,(sy-this.fy)/this.fh*th
 _onField(sx,sy){return sx>=this.fx&&sx<=this.fx+this.fw&&sy>=this.fy&&sy<=this.fy+this.fh}
 
 // ── Render loop ──────────────────────────────────────
-_loop(){if(this.playRunning)this._tickPlay();this._draw();requestAnimationFrame(()=>this._loop())}
+_loop(){if(this.ballLockedTo&&!this.playMode){const p=this.ballLockedTo;const off=this.field.length*0.025;this.ball.x=p.x+Math.cos(p.direction)*off;this.ball.y=p.y+Math.sin(p.direction)*off}if(this.playRunning)this._tickPlay();this._draw();requestAnimationFrame(()=>this._loop())}
 
 _draw(){
 const ctx=this.ctx;ctx.clearRect(0,0,this.canvasW,this.canvasH);
@@ -262,6 +265,7 @@ if(this.field.buildOutLine){const bol=this.field.buildOutLine/this.field.length*
 
 _drawBall(ctx){
 const[sx,sy]=this.f2s(this.ball.x,this.ball.y);const r=9;
+if(this.ballLockedTo){const[px,py]=this.f2s(this.ballLockedTo.x,this.ballLockedTo.y);ctx.strokeStyle='rgba(50,200,100,0.4)';ctx.lineWidth=2;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(sx,sy);ctx.stroke();ctx.setLineDash([]);ctx.strokeStyle='#32c864';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx,sy,r+4,0,Math.PI*2);ctx.stroke()}
 if(this.selected.has('ball')){ctx.strokeStyle='#ffd728';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx,sy,r+4,0,Math.PI*2);ctx.stroke()}
 ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(sx,sy,r,0,Math.PI*2);ctx.fill();
 ctx.strokeStyle='#2d2d2d';ctx.lineWidth=2;ctx.stroke();
@@ -332,7 +336,7 @@ _pDown(e){
 const[mx,my]=this._getPos(e);this.canvas.setPointerCapture(e.pointerId);
 if(this.recording&&this.recCarrier==='picking'){const p=this._hitPlayer(mx,my);if(p){const rm=resolveRoles(this.teamA);const rev={};for(const[r,pl]of Object.entries(rm))rev[pl.id]=r;this.recCarrier=rev[p.id]||null;this._updateStatus(`Ball carrier: ${this.recCarrier||'none'}`);this._updateRecUI()}return}
 const[bx,by]=this.f2s(this.ball.x,this.ball.y);
-if(Math.hypot(mx-bx,my-by)<14){this.selected=new Set(['ball']);this.dragTarget='ball';this.dragging=true;this._updateSel();return}
+if(Math.hypot(mx-bx,my-by)<14){this.ballLockedTo=null;this.selected=new Set(['ball']);this.dragTarget='ball';this.dragging=true;this._updateSel();return}
 const hit=this._hitPlayer(mx,my);
 if(hit){const multi=e.shiftKey||e.ctrlKey||e.metaKey;if(multi){if(this.selected.has(hit))this.selected.delete(hit);else this.selected.add(hit)}else{if(!this.selected.has(hit))this.selected=new Set([hit])}this.dragTarget=hit;this.dragging=true;this._updateSel();return}
 if(this._onField(mx,my)){this.boxSelect={x1:mx,y1:my,x2:mx,y2:my};if(!e.shiftKey)this.selected=new Set();this._updateSel()}
@@ -344,7 +348,7 @@ if(this.boxSelect){this.boxSelect.x2=mx;this.boxSelect.y2=my;return}
 if(!this.dragging||this.playRunning)return;
 let[fx,fy]=this.s2f(mx,my);fx=Math.max(0,Math.min(this.field.length,fx));fy=Math.max(0,Math.min(this.field.width,fy));
 if(this.dragTarget==='ball'){this.ball.x=fx;this.ball.y=fy}
-else if(this.dragTarget instanceof Player){const dt=this.dragTarget,dx=fx-dt.x,dy=fy-dt.y;for(const p of this.selected)if(p instanceof Player){p.x=Math.max(0,Math.min(this.field.length,p.x+dx));p.y=Math.max(0,Math.min(this.field.width,p.y+dy))}}
+else if(this.dragTarget instanceof Player){const dt=this.dragTarget,dx=fx-dt.x,dy=fy-dt.y;for(const p of this.selected)if(p instanceof Player){p.x=Math.max(0,Math.min(this.field.length,p.x+dx));p.y=Math.max(0,Math.min(this.field.width,p.y+dy))}if(this.ballLockedTo&&this.selected.has(this.ballLockedTo)){const lp=this.ballLockedTo,off=this.field.length*0.025;this.ball.x=lp.x+Math.cos(lp.direction)*off;this.ball.y=lp.y+Math.sin(lp.direction)*off}}
 }
 
 _pUp(e){
@@ -375,7 +379,7 @@ team.players.push(p);this.selected=new Set([p]);this._buildUI();this._updateSel(
 }
 
 _setPlayerCount(team,count){
-count=Math.max(1,Math.min(15,count));
+count=Math.max(1,Math.min(15,count));if(this.ballLockedTo&&team.players.includes(this.ballLockedTo))this.ballLockedTo=null;
 team.players=this._makeCustomRoster(count,team.side);
 this._spreadPlayers(team);
 for(const p of team.players)p.direction=team.side==='right'?0:Math.PI;
@@ -385,16 +389,16 @@ this._updateStatus(`${team.name}: ${count} players`);
 }
 
 _clearBoard(){
-this.teamA.players=[];this.teamB.players=[];
+this.ballLockedTo=null;this.teamA.players=[];this.teamB.players=[];
 this.teamA.formation='custom';this.teamB.formation='custom';
 this.ball.x=this.field.length/2;this.ball.y=this.field.width/2;
 this.selected=new Set();this._buildUI();this._updateStatus('Board cleared');
 }
 
-_removeSel(){for(const p of this.selected){if(!(p instanceof Player))continue;for(const t of[this.teamA,this.teamB]){const i=t.players.indexOf(p);if(i>=0){t.players.splice(i,1);break}}}this.selected=new Set();this._buildUI();this._updateSel()}
+_removeSel(){for(const p of this.selected){if(!(p instanceof Player))continue;if(this.ballLockedTo===p)this.ballLockedTo=null;for(const t of[this.teamA,this.teamB]){const i=t.players.indexOf(p);if(i>=0){t.players.splice(i,1);break}}}this.selected=new Set();this._buildUI();this._updateSel()}
 
 _reset(){
-this._stopPlay();
+this._stopPlay();this.ballLockedTo=null;
 const defs={'2v2':['0-1-0','0-1-0'],'4v4':['1-1-1','2-0-1'],'7v7':['2-3-1','3-2-1'],'9v9':['3-3-2','4-3-1'],'11v11':['4-3-3','4-4-2']};
 const[fa,fb]=defs[this.format];
 this.teamA=this._makeTeam(this.teamA.name,fa,'right',this.teamA.color);
@@ -408,7 +412,7 @@ this.selected=new Set();this._buildUI();this._updateStatus('Kickoff');
 }
 
 _switchFormat(fmt){
-this._stopPlay();this.format=fmt;this.field={...FIELDS[fmt]};
+this._stopPlay();this.ballLockedTo=null;this.format=fmt;this.field={...FIELDS[fmt]};
 const defs={'2v2':['0-1-0','0-1-0'],'4v4':['1-1-1','2-0-1'],'7v7':['2-3-1','3-2-1'],'9v9':['3-3-2','4-3-1'],'11v11':['4-3-3','4-4-2']};
 const[fa,fb]=defs[fmt];
 this.teamA=this._makeTeam(this.teamA.name,fa,'right',this.teamA.color);
@@ -422,7 +426,7 @@ this.selected=new Set();this._buildUI();
 }
 
 _changeFormation(team,fm){
-if(fm===team.formation)return;
+if(fm===team.formation)return;if(this.ballLockedTo&&team.players.includes(this.ballLockedTo))this.ballLockedTo=null;
 const newT=this._makeTeam(team.name,fm,team.side,team.color);
 this._applyFormation(newT);for(const p of newT.players)p.direction=team.side==='right'?0:Math.PI;
 if(team===this.teamA)this.teamA=newT;else this.teamB=newT;
@@ -432,6 +436,12 @@ this.selected=new Set();this._buildUI();
 _cycleDisplay(){const m=['position','name','number'];this.displayMode=m[(m.indexOf(this.displayMode)+1)%m.length];this._updateDisplayBtn()}
 
 // ── Play system ──────────────────────────────────────
+_setPlay(play){
+const mirror=this.teamA.side==='left';const roleMap=resolveRoles(this.teamA);const step=play.steps[0];
+for(const[ref,[nx,ny]]of Object.entries(step.moves)){const p=roleMap[ref];if(!p)continue;const mx=mirror?1-nx:nx;p.x=mx*this.field.length;p.y=ny*this.field.width}
+const c=step.ballCarrier;if(c&&roleMap[c]){this.ball.x=roleMap[c].x;this.ball.y=roleMap[c].y;this.ballLockedTo=roleMap[c]}
+this.selected=new Set();this._updateSel();this._updateStatus(`Set: ${play.name} \u2014 drag players to adjust`);
+}
 _startPlay(play){
 this.playExecutor=new PlayExecutor(play,this.teamA,this.field,this.teamA.side==='left');
 this.playExecutor.start();this.playMode=true;this.playRunning=true;this.playFrameAcc=0;
@@ -464,7 +474,9 @@ const menu=document.getElementById('context-menu');menu.innerHTML='';menu.style.
 const rect=this.canvas.getBoundingClientRect();menu.style.left=rect.left+sx+'px';menu.style.top=rect.top+sy+'px';
 const items=[['Edit Name',()=>{const n=prompt('Player name:',player.playerName||'');if(n!==null)player.playerName=n;this._buildUI()}],['Edit Position',()=>{const n=prompt('Position:',player.name);if(n)player.name=n;this._buildUI()}],['Edit Number',()=>{const n=prompt('Number:',player.number);if(n&&!isNaN(+n))player.number=+n;this._buildUI()}]];
 for(const role of['GK','DEF','MID','FWD'])if(role!==player.role)items.push([`\u2192 ${role}`,()=>{player.role=role;this._buildUI()}]);
-items.push(['Remove',()=>{for(const t of[this.teamA,this.teamB]){const i=t.players.indexOf(player);if(i>=0){t.players.splice(i,1);break}}this.selected=new Set();this._buildUI()}]);
+if(this.ballLockedTo===player)items.push(['Unlock Ball',()=>{this.ballLockedTo=null;this._updateStatus('Ball unlocked')}]);
+else items.push(['Lock Ball',()=>{this.ballLockedTo=player;const off=this.field.length*0.025;this.ball.x=player.x+Math.cos(player.direction)*off;this.ball.y=player.y+Math.sin(player.direction)*off;this._updateStatus(`Ball locked to #${player.number} ${player.name}`)}]);
+items.push(['Remove',()=>{if(this.ballLockedTo===player)this.ballLockedTo=null;for(const t of[this.teamA,this.teamB]){const i=t.players.indexOf(player);if(i>=0){t.players.splice(i,1);break}}this.selected=new Set();this._buildUI()}]);
 for(const[label,fn]of items){const li=document.createElement('div');li.className='ctx-item';li.textContent=label;li.onclick=()=>{fn();this._closeCtx()};menu.appendChild(li)}
 requestAnimationFrame(()=>{const mr=menu.getBoundingClientRect();if(mr.right>window.innerWidth)menu.style.left=(window.innerWidth-mr.width-4)+'px';if(mr.bottom>window.innerHeight)menu.style.top=(window.innerHeight-mr.height-4)+'px'});
 const h=e=>{if(!menu.contains(e.target)){this._closeCtx();document.removeEventListener('pointerdown',h)}};setTimeout(()=>document.addEventListener('pointerdown',h),50);
@@ -513,7 +525,7 @@ const card=document.createElement('div');card.className='play-card'+(ok?'':' dis
 const nm=document.createElement('div');nm.className='play-name';nm.textContent=play.name+(play.category==='custom'?' \u2605':'');card.appendChild(nm);
 const desc=document.createElement('div');desc.className='play-desc';desc.textContent=play.description.substring(0,60)+(play.description.length>60?'...':'');card.appendChild(desc);
 const meta=document.createElement('div');meta.className='play-meta';meta.textContent=`${play.steps.length} steps | ${(play.tags||[]).join(' ')}`;card.appendChild(meta);
-if(ok){card.onclick=()=>{this.selectedPlay=play;this._buildPlayList()};if(play===this.selectedPlay){const rb=document.createElement('button');rb.className='btn btn-run';rb.textContent='\u25b6 Run';rb.onclick=e=>{e.stopPropagation();this._startPlay(play)};card.appendChild(rb)}}
+if(ok){card.onclick=()=>{this.selectedPlay=play;this._buildPlayList()};if(play===this.selectedPlay){const sb=document.createElement('button');sb.className='btn btn-run';sb.style.right='68px';sb.style.background='var(--accent)';sb.textContent='Set';sb.onclick=e=>{e.stopPropagation();this._setPlay(play)};card.appendChild(sb);const rb=document.createElement('button');rb.className='btn btn-run';rb.textContent='\u25b6 Run';rb.onclick=e=>{e.stopPropagation();this._startPlay(play)};card.appendChild(rb)}}
 list.appendChild(card)}
 }
 
@@ -529,4 +541,3 @@ window.addEventListener('DOMContentLoaded',()=>{window.app=new SoccerBoard()});
 </script>
 </body>
 </html>
-
